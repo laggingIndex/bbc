@@ -104,10 +104,8 @@ def feedback(s):
             count = snapshot[word][-1]
             encyclopedia[word] = [(snapshot[word][i]*count+target[i])/(count+1)
                                    for i in range(DIM)] + [count+1]
-    # No known context: register unknown words as provisional neutral entries.
     for word,n in entries:
         encyclopedia.setdefault(word, NEUTRAL.copy()+[1])
-    # Only affirmative co-occurrences serve as positive retrieval evidence.
     positive = list(dict.fromkeys(w for w,n in entries if not n))
     for w in positive:
         for other in positive:
