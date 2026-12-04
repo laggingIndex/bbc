@@ -9,7 +9,7 @@ DIM = len(spectrums) - 1
 NEUTRAL = [0.5] * DIM
 INHERITANCE = 0.5
 NEGATION_WEIGHTS = [1, 1, 0, 0, 0, 1, 1, 1, 1]
-MEMORY_FILE = Path('coordinate_memory.json')
+MEMORY_FILE = Path('Downloads/coordinate_memory.json')
 
 seed = {
     'hello':'555555555', 'burger':'837464552',
@@ -52,12 +52,14 @@ encyclopedia = {word: [int(x)/10 for x in digits] + [1]
 encyclopedia['i'] = [.5,.5,.5,.5,.6,.5,.7,.6,1.,1]
 encyclopedia['me'] = [.5,.5,.5,.5,.7,.5,.7,.6,1.,1]
 
-boolwords = {'is', 'are'}
-objectwords = {'what', 'who', 'where', 'when', 'why'}
-adjectivewords = {'how'}
-structuralwords = boolwords | objectwords | adjectivewords | {'the','a','an','or'}
+bws = {'is', 'are'}
+objws = {'what', 'who', 'where', 'when', 'why'}
+adjws = {'how'}
+structuralwords = bws | objws | adjws | {'the','a','an','or'}
 
 associations = {}
+
+
 
 def tkz(s):
     return re.findall(r"\b\w+\b", s.lower())
@@ -89,8 +91,8 @@ def infer(vector):
 def feedback(s):
     entries = contextwords(s)
     snapshot = {w: encyclopedia[w][:] for w,n in entries if w in encyclopedia}
-    # Unknown words inherit contextual coordinates. 
-    # negated unknowns are inferred by reversing the contextual transformation
+    # Unknown words inherit contextual coordinates
+    # negated unknowns are inferred by reversing contextual transformation
     for word in dict.fromkeys(w for w,n in entries):
         occurrences = [n for w,n in entries if w == word]
         others = [neg(snapshot[w]) if n else snapshot[w][:DIM]
@@ -106,9 +108,9 @@ def feedback(s):
                                    for i in range(DIM)] + [count+1]
     for word,n in entries:
         encyclopedia.setdefault(word, NEUTRAL.copy()+[1])
-    positive = list(dict.fromkeys(w for w,n in entries if not n))
-    for w in positive:
-        for other in positive:
+    p = list(dict.fromkeys(w for w,n in entries if not n))
+    for w in p:
+        for other in p:
             if other != w:
                 links = associations.setdefault(w,{})
                 links[other] = links.get(other,0)+1
@@ -125,53 +127,71 @@ def pickword(vector, candidates=None, exclude=(), subject=None):
     return min(available, key=lambda w: (round(distance(vector,encyclopedia[w]),12),
                -associations.get(subject,{}).get(w,0)))
 
-def findopposite(word):
+def fo(word):
     if word not in encyclopedia:
         return None
     return pickword(neg(encyclopedia[word]), exclude=[word])
 
-def analyzeinput(s):
+def apt(s):
     words = tkz(s)
     entries = contextwords(s)
     if not words or not entries:
         return None,None,[]
     first = words[0]
-    kind = ('bool' if first in boolwords else 'object' if first in objectwords
-            else 'adjective' if first in adjectivewords else 'statement')
+    kind = ('bool' if first in bws else 'object' if first in objws
+            else 'adjective' if first in adjws else 'statement')
     return kind, entries[0][0], entries[1:]
 
 def respond(s):
-    kind,subject,objects = analyzeinput(s)
+    kind,subject,objects = apt(s)
+
     if subject is None:
         return '?'
+
     if kind == 'statement':
         feedback(s)
         if objects:
             word,negative = objects[0]
             return f"{subject} {'not ' if negative else ''}{word}"
+
     else:
         encyclopedia.setdefault(subject, infer(ratesentence(s)))
+
     if kind == 'bool' and objects:
         candidates = list(dict.fromkeys(objects))
+
         if len(candidates) == 1:
             word,negative = candidates[0]
             if word not in encyclopedia:
                 encyclopedia[word] = infer(neg(encyclopedia[subject]) if negative else encyclopedia[subject])
-            opposite = findopposite(word)
+            opposite = fo(word)
+
+
             if opposite and opposite != subject and not negative:
                 candidates.append((opposite,False))
+
             else:
                 candidates.append((word,not negative))
+
         known = [(w,n) for w,n in candidates if w in encyclopedia]
+
         if not known:
             w,n = candidates[0]
             encyclopedia[w] = infer(neg(encyclopedia[subject]) if n else encyclopedia[subject])
             known = [(w,n)]
+
+
         w,n = min(known,key=lambda pair: distance(encyclopedia[subject],
                     neg(encyclopedia[pair[0]]) if pair[1] else encyclopedia[pair[0]]))
+
         return f"{subject} {'not ' if n else ''}{w}"
+
     answer = pickword(encyclopedia[subject],exclude=[subject],subject=subject)
+
     return f'{subject} {answer}' if answer else subject
+
+
+
 
 def save():
     MEMORY_FILE.write_text(json.dumps({'encyclopedia':encyclopedia,'associations':associations},indent=2),encoding='utf-8')
@@ -182,10 +202,12 @@ def load():
         encyclopedia.update(data['encyclopedia'])
         associations.update(data.get('associations',{}))
 
+
+
 def main():
     try:
         load()
-        print('Coordinate bot | /memory, /word WORD, /save, /exit')
+        #/memory, /word WORD, /save, /exit
         while True:
             s = input('You: ').strip()
             if s == '/exit':
@@ -205,10 +227,13 @@ def main():
                 print('Saved.')
             elif s:
                 print('Bot:',respond(s))
-    except (EOFError,KeyboardInterrupt):
-        pass
     finally:
         save()
 
-if __name__ == '__main__':
+
+
+
+
+
+if __name__== '__main__':
     main()
